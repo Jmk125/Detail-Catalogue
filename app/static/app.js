@@ -22,6 +22,11 @@ const compareDetailIds = new Set();
 const compareDetails = new Map();
 
 const $ = (id) => document.getElementById(id);
+const on = (id, event, handler, options) => {
+  const el = $(id);
+  if (el) el.addEventListener(event, handler, options);
+  return el;
+};
 
 const DISCIPLINE_VALUES = ["architectural", "structural", "civil", "mechanical", "electrical", "plumbing", "fire protection", "technology/security", "unknown"];
 
@@ -69,8 +74,10 @@ $("refreshLibraryBtn").addEventListener("click", loadLibrary);
 $("compareModeBtn").addEventListener("click", toggleCompareMode);
 $("goToLibraryCompareBtn").addEventListener("click", () => enableCompareMode({ switchToLibrary: true }));
 $("clearCompareBtn").addEventListener("click", clearComparison);
-$("scanUnscannedBtn").addEventListener("click", scanUnscannedDetails);
-$("libraryViewSelect").addEventListener("change", () => { libraryViewMode = $("libraryViewSelect").value; updateLibraryViewSelect(); loadLibrary(); });
+on("scanUnscannedBtn", "click", scanUnscannedDetails);
+on("cancelBackgroundBtn", "click", cancelBackgroundWork);
+on("backgroundBarCancelBtn", "click", cancelBackgroundWork);
+on("libraryViewSelect", "change", () => { libraryViewMode = $("libraryViewSelect").value; updateLibraryViewSelect(); loadLibrary(); });
 $("closeDetailBtn").addEventListener("click", () => $("detailModal").classList.add("hidden"));
 $("closeNoteBtn").addEventListener("click", () => $("noteModal").classList.add("hidden"));
 $("noteModal").addEventListener("click", (e) => { if (e.target === $("noteModal")) $("noteModal").classList.add("hidden"); });
@@ -611,6 +618,8 @@ function renderBackgroundBar(status, localUploading = 0, localProcessing = 0) {
   const activeAi = status?.active_ai_jobs || 0;
   const hasWork = localUploading > 0 || localProcessing > 0 || activePages > 0 || activeAi > 0;
   bar.classList.toggle("hidden", !hasWork);
+  const cancelBtn = $("cancelBackgroundBtn");
+  if (cancelBtn) cancelBtn.classList.toggle("hidden", !hasWork);
   if (!hasWork) return;
 
   const pageParts = [];
@@ -637,6 +646,37 @@ function renderBackgroundBar(status, localUploading = 0, localProcessing = 0) {
   const aiPct = totalAi ? Math.max(4, Math.min(100, Math.round((completedAi / totalAi) * 100))) : 12;
   $("backgroundBarFillAi").style.width = `${aiPct}%`;
   $("backgroundBarFillAi").classList.toggle("indeterminate", totalAi === 0 && activeAi > 0);
+}
+
+async function cancelBackgroundWork() {
+  const confirmed = confirm("Cancel all current background rendering/detection and AI tagging jobs? The currently running PDF operation may take a moment to stop.");
+  if (!confirmed) return;
+  for (const id of ["cancelBackgroundBtn", "backgroundBarCancelBtn"]) {
+    const btn = $(id);
+    if (btn) btn.disabled = true;
+  }
+  try {
+    const res = await fetch("/api/background-cancel", { method: "POST" });
+    if (!res.ok) throw new Error(await res.text());
+    const data = await res.json();
+    const message = `Cancelled ${data.pages_cancelled || 0} sheet job(s) and ${data.ai_jobs_cancelled || 0} AI job(s).`;
+    const status = $("backgroundCancelStatus");
+    if (status) {
+      status.textContent = message;
+      status.classList.remove("hidden");
+    } else {
+      alert(message);
+    }
+    refreshBackgroundStatus();
+    if (projectId) loadManifest(projectId);
+  } catch (err) {
+    alert(err?.message || "Could not cancel background work.");
+  } finally {
+    for (const id of ["cancelBackgroundBtn", "backgroundBarCancelBtn"]) {
+      const btn = $(id);
+      if (btn) btn.disabled = false;
+    }
+  }
 }
 
 function debounce(fn, delay) {
