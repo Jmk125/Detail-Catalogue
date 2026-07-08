@@ -1900,3 +1900,20 @@ main {
   background: #fff;
   color: #0f172a;
 }
+
+.background-cancel-btn {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: 1px solid rgba(254, 202, 202, .75);
+  border-radius: 999px;
+  background: rgba(254, 226, 226, .18);
+  color: #fecaca;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.background-cancel-btn:hover {
+  background: rgba(254, 226, 226, .28);
+  color: #fff;
+}

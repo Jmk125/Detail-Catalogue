@@ -143,10 +143,12 @@
           <h2>Detail Library</h2>
           <span>Browse/search approved detail crops without keeping full sheet renders.</span>
           <span id="scanStatus" class="scan-status hidden"></span>
+          <span id="backgroundCancelStatus" class="scan-status hidden"></span>
         </div>
         <div class="buttons">
           <button id="compareModeBtn">Compare Details</button>
           <button id="scanUnscannedBtn">Scan Untagged Details</button>
+          <button id="cancelBackgroundBtn" class="danger-btn hidden" type="button">Cancel Background Work</button>
           <label class="view-select-label">View
             <select id="libraryViewSelect" aria-label="Library view">
               <option value="grid">Grid</option>
@@ -261,6 +263,7 @@
       <div class="background-progress"><div id="backgroundBarFillAi" class="background-progress-fill"></div></div>
       <span id="backgroundBarTextAi" class="background-bar-text"></span>
     </div>
+    <button id="backgroundBarCancelBtn" class="background-cancel-btn" type="button">Cancel all</button>
   </div>
 
   <script src="/static/app.js"></script>
