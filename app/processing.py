@@ -2,22 +2,50 @@ from __future__ import annotations
 
 import logging
 import os
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
+from threading import Event, Lock
 
 from .database import connect, utc_now
 from .detector import detect_candidate_detail_boxes
 from .pdf_tools import render_pdf_page
 from .settings import get_settings
-from .storage import process_all_pending_ai_jobs, project_dir, update_page_failed, update_page_ready
+from .storage import cancel_background_work, process_all_pending_ai_jobs, project_dir, update_page_failed, update_page_ready
 
 logger = logging.getLogger(__name__)
 
 _PROCESSOR = ThreadPoolExecutor(max_workers=int(os.getenv("DETAIL_PROCESSING_WORKERS", "1")))
+_CANCEL_REQUESTED = Event()
+_FUTURES_LOCK = Lock()
+_PROCESSING_FUTURES: set[Future] = set()
+
+
+def _track_future(future: Future) -> None:
+    with _FUTURES_LOCK:
+        _PROCESSING_FUTURES.add(future)
+    future.add_done_callback(_untrack_future)
+
+
+def _untrack_future(future: Future) -> None:
+    with _FUTURES_LOCK:
+        _PROCESSING_FUTURES.discard(future)
 
 
 def enqueue_project_processing(project_id: str) -> None:
-    _PROCESSOR.submit(process_project_pages, project_id)
+    _CANCEL_REQUESTED.clear()
+    _track_future(_PROCESSOR.submit(process_project_pages, project_id))
+
+
+def request_background_cancel() -> dict:
+    """Cancel queued background work and ask active workers to stop at the next safe checkpoint."""
+    _CANCEL_REQUESTED.set()
+    canceled_futures = 0
+    with _FUTURES_LOCK:
+        for future in list(_PROCESSING_FUTURES):
+            if future.cancel():
+                canceled_futures += 1
+    counts = cancel_background_work()
+    return {**counts, "canceled_futures": canceled_futures}
 
 
 def recover_stalled_processing() -> None:
@@ -33,7 +61,7 @@ def recover_stalled_processing() -> None:
     for project_id in project_ids:
         enqueue_project_processing(project_id)
     if project_ids:
-        _PROCESSOR.submit(process_all_pending_ai_jobs)
+        _track_future(_PROCESSOR.submit(process_all_pending_ai_jobs))
 
 
 def process_project_pages(project_id: str) -> None:
@@ -49,6 +77,9 @@ def process_project_pages(project_id: str) -> None:
             (project_id,),
         ).fetchall()
     for page in pages:
+        if _CANCEL_REQUESTED.is_set():
+            update_page_failed(page["id"], "Cancelled by user before processing started.")
+            continue
         try:
             with connect() as conn:
                 conn.execute("UPDATE pages SET status='processing', updated_at=? WHERE id=?", (utc_now(), page["id"]))
@@ -63,6 +94,9 @@ def process_project_pages(project_id: str) -> None:
                 f"image={image_rel} starting",
                 flush=True,
             )
+            if _CANCEL_REQUESTED.is_set():
+                update_page_failed(page["id"], "Cancelled by user before detail detection started.")
+                continue
             boxes = detect_candidate_detail_boxes(
                 image_path,
                 pdf_path=pdf_path,
@@ -75,6 +109,9 @@ def process_project_pages(project_id: str) -> None:
                 f"boxes={len(boxes)} image={image_rel}",
                 flush=True,
             )
+            if _CANCEL_REQUESTED.is_set():
+                update_page_failed(page["id"], "Cancelled by user after detail detection finished.")
+                continue
             update_page_ready(page["id"], image_rel, info, boxes)
         except Exception as exc:  # durable per-page failure lets rest of batch continue
             logger.exception("Failed to process project %s page %s", project_id, page["id"])

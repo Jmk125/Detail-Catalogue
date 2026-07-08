@@ -1153,6 +1153,47 @@ def list_library_facets() -> dict[str, Any]:
         }
 
 
+
+def cancel_background_work() -> dict[str, int]:
+    """Mark queued/running page processing and AI jobs as failed after a user cancellation."""
+    now = utc_now()
+    with connect() as conn:
+        page_rows = conn.execute("SELECT id FROM pages WHERE status IN ('pending', 'processing')").fetchall()
+        ai_rows = conn.execute("SELECT id, detail_id FROM ai_jobs WHERE status IN ('pending', 'running')").fetchall()
+        conn.execute(
+            """
+            UPDATE pages
+            SET status='failed', error='Cancelled by user.', updated_at=?
+            WHERE status IN ('pending', 'processing')
+            """,
+            (now,),
+        )
+        conn.execute(
+            """
+            UPDATE ai_jobs
+            SET status='failed', error='Cancelled by user.', completed_at=COALESCE(completed_at, ?), updated_at=?
+            WHERE status IN ('pending', 'running')
+            """,
+            (now, now),
+        )
+        conn.execute(
+            """
+            UPDATE details
+            SET ai_status='failed', updated_at=?
+            WHERE ai_status IN ('pending', 'running')
+              AND id IN (SELECT detail_id FROM ai_jobs WHERE error='Cancelled by user.')
+            """,
+            (now,),
+        )
+        project_ids = [r["project_id"] for r in conn.execute("SELECT DISTINCT project_id FROM pages").fetchall()]
+        for project_id in project_ids:
+            remaining = conn.execute(
+                "SELECT count(*) AS c FROM pages WHERE project_id=? AND status IN ('pending', 'processing')",
+                (project_id,),
+            ).fetchone()["c"]
+            conn.execute("UPDATE projects SET status=? WHERE id=?", ("ready" if remaining == 0 else "processing", project_id))
+    return {"pages_cancelled": len(page_rows), "ai_jobs_cancelled": len(ai_rows)}
+
 def background_activity_status() -> dict[str, Any]:
     with connect() as conn:
         pages = {"pending": 0, "processing": 0, "ready": 0, "failed": 0}

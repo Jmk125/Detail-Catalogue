@@ -22,6 +22,11 @@ const compareDetailIds = new Set();
 const compareDetails = new Map();
 
 const $ = (id) => document.getElementById(id);
+const on = (id, event, handler, options) => {
+  const el = $(id);
+  if (el) el.addEventListener(event, handler, options);
+  return el;
+};
 
 const DISCIPLINE_VALUES = ["architectural", "structural", "civil", "mechanical", "electrical", "plumbing", "fire protection", "technology/security", "unknown"];
 
@@ -36,7 +41,9 @@ const ENGINEER_LABELS = {
 };
 
 function renderEngineerFields(containerId, designers = []) {
-  $(containerId).innerHTML = ENGINEER_DISCIPLINES.map(discipline => {
+  const container = $(containerId);
+  if (!container) return;
+  container.innerHTML = ENGINEER_DISCIPLINES.map(discipline => {
     const existing = designers.find(d => d.discipline === discipline);
     return `<label>${ENGINEER_LABELS[discipline]}<input type="text" class="designer-firm-fixed" data-discipline="${discipline}" list="firmNameOptions" placeholder="Optional" value="${escapeAttr(existing?.firm_name || "")}" /></label>`;
   }).join("");
@@ -54,29 +61,31 @@ function collectDesigners(containerId = "designerRows") {
 
 renderEngineerFields("designerRows");
 
-$("prevBtn").addEventListener("click", () => changePage(-1));
-$("fitBtn").addEventListener("click", fitToView);
-$("actualBtn").addEventListener("click", () => setZoom(1.0));
-$("addBoxBtn").addEventListener("click", addBox);
-$("redetectBtn").addEventListener("click", redetectSheet);
-$("deleteBtn").addEventListener("click", deleteSelected);
-$("approveBtn").addEventListener("click", approveSheet);
-$("sheetNumberDebugBtn").addEventListener("click", debugSheetNumber);
-$("sheetNumberOverride").addEventListener("input", updateSheetNumberOverridePreview);
-$("skipBtn").addEventListener("click", skipSheet);
-$("downloadBtn").addEventListener("click", downloadProject);
-$("refreshLibraryBtn").addEventListener("click", loadLibrary);
-$("compareModeBtn").addEventListener("click", toggleCompareMode);
-$("goToLibraryCompareBtn").addEventListener("click", () => enableCompareMode({ switchToLibrary: true }));
-$("clearCompareBtn").addEventListener("click", clearComparison);
-$("scanUnscannedBtn").addEventListener("click", scanUnscannedDetails);
-$("libraryViewSelect").addEventListener("change", () => { libraryViewMode = $("libraryViewSelect").value; updateLibraryViewSelect(); loadLibrary(); });
-$("closeDetailBtn").addEventListener("click", () => $("detailModal").classList.add("hidden"));
-$("closeNoteBtn").addEventListener("click", () => $("noteModal").classList.add("hidden"));
-$("noteModal").addEventListener("click", (e) => { if (e.target === $("noteModal")) $("noteModal").classList.add("hidden"); });
-$("settingsBtn").addEventListener("click", openSettings);
-$("closeSettingsBtn").addEventListener("click", closeSettings);
-$("settingsModal").addEventListener("click", (e) => { if (e.target === $("settingsModal")) closeSettings(); });
+on("prevBtn", "click", () => changePage(-1));
+on("fitBtn", "click", fitToView);
+on("actualBtn", "click", () => setZoom(1.0));
+on("addBoxBtn", "click", addBox);
+on("redetectBtn", "click", redetectSheet);
+on("deleteBtn", "click", deleteSelected);
+on("approveBtn", "click", approveSheet);
+on("sheetNumberDebugBtn", "click", debugSheetNumber);
+on("sheetNumberOverride", "input", updateSheetNumberOverridePreview);
+on("skipBtn", "click", skipSheet);
+on("downloadBtn", "click", downloadProject);
+on("refreshLibraryBtn", "click", loadLibrary);
+on("compareModeBtn", "click", toggleCompareMode);
+on("goToLibraryCompareBtn", "click", () => enableCompareMode({ switchToLibrary: true }));
+on("clearCompareBtn", "click", clearComparison);
+on("scanUnscannedBtn", "click", scanUnscannedDetails);
+on("cancelBackgroundBtn", "click", cancelBackgroundWork);
+on("backgroundBarCancelBtn", "click", cancelBackgroundWork);
+on("libraryViewSelect", "change", () => { libraryViewMode = $("libraryViewSelect").value; updateLibraryViewSelect(); loadLibrary(); });
+on("closeDetailBtn", "click", () => $("detailModal")?.classList.add("hidden"));
+on("closeNoteBtn", "click", () => $("noteModal")?.classList.add("hidden"));
+on("noteModal", "click", (e) => { if (e.target === $("noteModal")) $("noteModal")?.classList.add("hidden"); });
+on("settingsBtn", "click", openSettings);
+on("closeSettingsBtn", "click", closeSettings);
+on("settingsModal", "click", (e) => { if (e.target === $("settingsModal")) closeSettings(); });
 for (const btn of document.querySelectorAll(".settings-tab")) {
   btn.addEventListener("click", () => showSettingsPanel(btn.dataset.settingsPanel));
 }
@@ -85,11 +94,11 @@ for (const btn of document.querySelectorAll(".tab-btn")) {
 }
 
 for (const id of ["librarySearch", "filterSheet", "filterTag", "filterCsi", "filterBookmarked"]) {
-  $(id).addEventListener("input", debounce(loadLibrary, 250));
-  $(id).addEventListener("change", loadLibrary);
+  on(id, "input", debounce(loadLibrary, 250));
+  on(id, "change", loadLibrary);
 }
 for (const id of ["filterProjects", "filterDesignTeams", "filterDisciplines"]) {
-  $(id).addEventListener("change", loadLibrary);
+  on(id, "change", loadLibrary);
 }
 
 for (const menu of document.querySelectorAll("details.multi-filter")) {
@@ -110,28 +119,30 @@ loadLibraryFacets();
 updateLibraryViewSelect();
 loadLibrary();
 
-dropZone.addEventListener("click", () => fileInput.click());
-dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
-dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
-dropZone.addEventListener("drop", (e) => {
+if (dropZone && fileInput) dropZone.addEventListener("click", () => fileInput.click());
+if (dropZone) dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
+if (dropZone) dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+if (dropZone) dropZone.addEventListener("drop", (e) => {
   e.preventDefault();
   dropZone.classList.remove("dragover");
   if (e.dataTransfer.files.length) {
     addSelectedFiles(e.dataTransfer.files);
   }
 });
-fileInput.addEventListener("change", () => addSelectedFiles(fileInput.files));
+if (fileInput) fileInput.addEventListener("change", () => addSelectedFiles(fileInput.files));
 for (const id of ["projectName", "designTeam"]) {
-  $(id).addEventListener("input", () => {
-    $(id).classList.toggle("input-error", !$(id).value.trim());
+  on(id, "input", () => {
+    const input = $(id);
+    if (!input) return;
+    input.classList.toggle("input-error", !input.value.trim());
     updateUploadButtonState();
   });
 }
 
-canvasWrap.addEventListener("wheel", onWheelZoom, { passive: false });
-canvasWrap.addEventListener("contextmenu", (e) => e.preventDefault());
-canvasWrap.addEventListener("mousedown", startPanMaybe);
-canvasWrap.addEventListener("mousedown", startDrawBoxMaybe);
+if (canvasWrap) canvasWrap.addEventListener("wheel", onWheelZoom, { passive: false });
+if (canvasWrap) canvasWrap.addEventListener("contextmenu", (e) => e.preventDefault());
+if (canvasWrap) canvasWrap.addEventListener("mousedown", startPanMaybe);
+if (canvasWrap) canvasWrap.addEventListener("mousedown", startDrawBoxMaybe);
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Delete" && selectedId) {
@@ -148,11 +159,11 @@ let backgroundStatusTimer = null;
 let reviewCompletePrompted = false;
 let existingProjects = [];
 
-$("uploadBtn").addEventListener("click", processUploadedFiles);
-$("newProjectRadio").addEventListener("change", handleUploadTargetChange);
-$("existingProjectRadio").addEventListener("change", handleUploadTargetChange);
-$("existingProjectSelect").addEventListener("change", handleExistingProjectSelection);
-$("refreshProjectsBtn").addEventListener("click", loadProjectOptions);
+on("uploadBtn", "click", processUploadedFiles);
+on("newProjectRadio", "change", handleUploadTargetChange);
+on("existingProjectRadio", "change", handleUploadTargetChange);
+on("existingProjectSelect", "change", handleExistingProjectSelection);
+on("refreshProjectsBtn", "click", loadProjectOptions);
 
 function selectedUploadMode() {
   return $("existingProjectRadio").checked ? "existing" : "new";
@@ -611,6 +622,8 @@ function renderBackgroundBar(status, localUploading = 0, localProcessing = 0) {
   const activeAi = status?.active_ai_jobs || 0;
   const hasWork = localUploading > 0 || localProcessing > 0 || activePages > 0 || activeAi > 0;
   bar.classList.toggle("hidden", !hasWork);
+  const cancelBtn = $("cancelBackgroundBtn");
+  if (cancelBtn) cancelBtn.classList.toggle("hidden", !hasWork);
   if (!hasWork) return;
 
   const pageParts = [];
@@ -637,6 +650,37 @@ function renderBackgroundBar(status, localUploading = 0, localProcessing = 0) {
   const aiPct = totalAi ? Math.max(4, Math.min(100, Math.round((completedAi / totalAi) * 100))) : 12;
   $("backgroundBarFillAi").style.width = `${aiPct}%`;
   $("backgroundBarFillAi").classList.toggle("indeterminate", totalAi === 0 && activeAi > 0);
+}
+
+async function cancelBackgroundWork() {
+  const confirmed = confirm("Cancel all current background rendering/detection and AI tagging jobs? The currently running PDF operation may take a moment to stop.");
+  if (!confirmed) return;
+  for (const id of ["cancelBackgroundBtn", "backgroundBarCancelBtn"]) {
+    const btn = $(id);
+    if (btn) btn.disabled = true;
+  }
+  try {
+    const res = await fetch("/api/background-cancel", { method: "POST" });
+    if (!res.ok) throw new Error(await res.text());
+    const data = await res.json();
+    const message = `Cancelled ${data.pages_cancelled || 0} sheet job(s) and ${data.ai_jobs_cancelled || 0} AI job(s).`;
+    const status = $("backgroundCancelStatus");
+    if (status) {
+      status.textContent = message;
+      status.classList.remove("hidden");
+    } else {
+      alert(message);
+    }
+    refreshBackgroundStatus();
+    if (projectId) loadManifest(projectId);
+  } catch (err) {
+    alert(err?.message || "Could not cancel background work.");
+  } finally {
+    for (const id of ["cancelBackgroundBtn", "backgroundBarCancelBtn"]) {
+      const btn = $(id);
+      if (btn) btn.disabled = false;
+    }
+  }
 }
 
 function debounce(fn, delay) {

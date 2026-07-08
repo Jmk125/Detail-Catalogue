@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from .database import DATA_ROOT, init_db
 from .models import ApproveSheetRequest, DetailUpdateRequest, RedetectSheetRequest, SheetNumberDebugRequest, SheetNumberPreviewRequest, SkipSheetRequest
 from .pdf_tools import count_pdf_pages
-from .processing import enqueue_project_processing, recover_stalled_processing
+from .processing import enqueue_project_processing, recover_stalled_processing, request_background_cancel
 from .settings import get_settings
 from .storage import (
     add_page_record,
@@ -74,6 +74,11 @@ def design_teams(q: str = ""):
 @app.get("/api/background-status")
 def background_status():
     return background_activity_status()
+
+
+@app.post("/api/background-cancel")
+def background_cancel():
+    return request_background_cancel()
 
 
 @app.get("/api/projects")
